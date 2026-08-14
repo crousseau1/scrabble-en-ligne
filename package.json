@@ -1,0 +1,20 @@
+{
+  "name": "scrabble-en-ligne",
+  "version": "1.0.0",
+  "description": "Scrabble francais multijoueur en ligne",
+  "main": "server/index.js",
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node server/index.js",
+    "prepare-dict": "node scripts/prepare-dict.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "keywords": ["scrabble", "multijoueur", "francais"],
+  "license": "MIT",
+  "dependencies": {
+    "express": "^4.21.2",
+    "socket.io": "^4.8.1"
+  }
+}

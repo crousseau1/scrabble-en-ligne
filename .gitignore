@@ -1,0 +1,14 @@
+node_modules/
+data/*-raw.txt
+data/words-fr.txt
+.DS_Store
+Thumbs.db
+.env
+*.log
+.idea/
+.vscode/
+Thumbs.db
+.env
+*.log
+.idea/
+.vscode/
