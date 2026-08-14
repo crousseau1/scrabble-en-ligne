@@ -1,3 +1,5 @@
+import { net } from "./net.js";
+
 const POINTS = {
   A: 1, B: 3, C: 3, D: 2, E: 1, F: 4, G: 2, H: 4, I: 1, J: 8, K: 10,
   L: 1, M: 2, N: 1, O: 1, P: 3, Q: 8, R: 1, S: 1, T: 1, U: 1, V: 4,
@@ -25,7 +27,6 @@ const PREMIUM = (() => {
   return g;
 })();
 
-const socket = io();
 const SESSION_KEY = "scrabble.session";
 
 const ui = {
@@ -238,7 +239,7 @@ function renderLobby() {
     </li>
   `).join("");
   ui.lobbyPlayers.querySelectorAll("[data-remove-bot]").forEach((btn) => {
-    btn.addEventListener("click", () => socket.emit("removeBot", { playerId: btn.dataset.removeBot }));
+    btn.addEventListener("click", () => net.emit("removeBot", { playerId: btn.dataset.removeBot }));
   });
   const me = state.players.find((p) => p.isYou);
   document.getElementById("btn-start").disabled = !me?.isHost;
@@ -371,30 +372,38 @@ function recallAll() {
 
 buildBoard();
 
+function shareUrl(code) {
+  const url = new URL(location.href);
+  url.search = "";
+  url.searchParams.set("code", code);
+  return url.toString();
+}
+
 document.getElementById("btn-create").addEventListener("click", () => {
   wantSolo = false;
   soloQueued = false;
-  socket.emit("createRoom", { name: playerName() });
+  net.emit("createRoom", { name: playerName() });
 });
 document.getElementById("btn-solo").addEventListener("click", () => {
   wantSolo = true;
   soloQueued = false;
-  socket.emit("createRoom", { name: playerName() });
+  net.emit("createRoom", { name: playerName() });
 });
 document.getElementById("btn-join").addEventListener("click", () => {
   wantSolo = false;
-  socket.emit("joinRoom", { name: playerName(), code: ui.code.value.trim().toUpperCase() });
+  net.emit("joinRoom", { name: playerName(), code: ui.code.value.trim().toUpperCase() });
 });
 document.getElementById("btn-copy").addEventListener("click", async () => {
+  const text = shareUrl(state.code);
   try {
-    await navigator.clipboard.writeText(state.code);
-    toast("Code copié");
+    await navigator.clipboard.writeText(text);
+    toast("Lien copié");
   } catch {
-    toast(state.code);
+    toast(text);
   }
 });
-document.getElementById("btn-add-bot").addEventListener("click", () => socket.emit("addBot"));
-document.getElementById("btn-start").addEventListener("click", () => socket.emit("startGame"));
+document.getElementById("btn-add-bot").addEventListener("click", () => net.emit("addBot"));
+document.getElementById("btn-start").addEventListener("click", () => net.emit("startGame"));
 document.getElementById("btn-rules").addEventListener("click", () => { ui.rules.hidden = false; });
 document.getElementById("btn-close-rules").addEventListener("click", () => { ui.rules.hidden = true; });
 document.getElementById("btn-shuffle").addEventListener("click", () => {
@@ -409,11 +418,11 @@ document.getElementById("btn-shuffle").addEventListener("click", () => {
 document.getElementById("btn-recall").addEventListener("click", recallAll);
 document.getElementById("btn-pass").addEventListener("click", () => {
   recallAll();
-  socket.emit("pass");
+  net.emit("pass");
 });
 document.getElementById("btn-play").addEventListener("click", () => {
   if (!pending.length) return toast("Posez des lettres d'abord.");
-  socket.emit("place", { placements: pending });
+  net.emit("place", { placements: pending });
 });
 document.getElementById("btn-exchange").addEventListener("click", () => {
   if (!exchangeMode) {
@@ -431,13 +440,13 @@ document.getElementById("btn-exchange").addEventListener("click", () => {
     renderRack();
     return;
   }
-  socket.emit("exchange", { tileIds });
+  net.emit("exchange", { tileIds });
 });
 document.getElementById("chat-form").addEventListener("submit", (ev) => {
   ev.preventDefault();
   const message = ui.chatInput.value.trim();
   if (!message) return;
-  socket.emit("chat", { message });
+  net.emit("chat", { message });
   ui.chatInput.value = "";
 });
 document.getElementById("btn-home").addEventListener("click", () => {
@@ -445,10 +454,10 @@ document.getElementById("btn-home").addEventListener("click", () => {
   location.reload();
 });
 
-socket.on("joined", ({ playerId, code }) => {
+net.on("joined", ({ playerId, code }) => {
   saveSession(playerId, code, playerName());
 });
-socket.on("state", (next) => {
+net.on("state", (next) => {
   const prevTurn = state?.game?.currentPlayerId;
   const prevHist = state?.game?.history?.length || 0;
   state = next;
@@ -464,22 +473,34 @@ socket.on("state", (next) => {
     if (!next.players.some((p) => p.isBot)) {
       if (!soloQueued) {
         soloQueued = true;
-        socket.emit("addBot");
+        net.emit("addBot");
       }
     } else {
       wantSolo = false;
-      socket.emit("startGame");
+      net.emit("startGame");
     }
   }
   renderAll();
 });
-socket.on("errorMessage", (message) => {
+net.on("errorMessage", (message) => {
   toast(message);
   if (message === "Partie introuvable.") localStorage.removeItem(SESSION_KEY);
 });
 
-const existing = session();
-if (existing?.playerId && existing.code) {
-  ui.name.value = existing.name || ui.name.value;
-  socket.emit("rejoin", existing);
-}
+["btn-create", "btn-solo", "btn-join"].forEach((id) => {
+  document.getElementById(id).disabled = true;
+});
+
+net.ready.then((size) => {
+  ["btn-create", "btn-solo", "btn-join"].forEach((id) => {
+    document.getElementById(id).disabled = false;
+  });
+  const lede = document.getElementById("lede");
+  if (lede) {
+    lede.textContent = `Dictionnaire prêt (${size.toLocaleString("fr-FR")} mots). Créez une salle, envoyez le lien, ou jouez contre l'ordi.`;
+  }
+  const q = new URLSearchParams(location.search).get("code");
+  if (q) ui.code.value = q.toUpperCase();
+  const existing = session();
+  if (existing?.name) ui.name.value = existing.name;
+}).catch(() => toast("Impossible de charger le dictionnaire."));
