@@ -130,7 +130,12 @@
     </div>
   </div>
 
+  <script>
+    if (!location.pathname.endsWith("/") && !location.pathname.endsWith(".html")) {
+      location.replace(`${location.pathname}/${location.search}${location.hash}`);
+    }
+  </script>
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
-  <script type="module" src="js/client.js"></script>
+  <script type="module" src="js/client.js?v=3"></script>
 </body>
 </html>

@@ -382,15 +382,16 @@ function shareUrl(code) {
 document.getElementById("btn-create").addEventListener("click", () => {
   wantSolo = false;
   soloQueued = false;
-  net.emit("createRoom", { name: playerName() });
+  net.emit("createRoom", { name: playerName(), solo: false });
 });
 document.getElementById("btn-solo").addEventListener("click", () => {
   wantSolo = true;
   soloQueued = false;
-  net.emit("createRoom", { name: playerName() });
+  net.emit("createRoom", { name: playerName(), solo: true });
 });
 document.getElementById("btn-join").addEventListener("click", () => {
   wantSolo = false;
+  toast("Connexion à la salle…");
   net.emit("joinRoom", { name: playerName(), code: ui.code.value.trim().toUpperCase() });
 });
 document.getElementById("btn-copy").addEventListener("click", async () => {
@@ -503,4 +504,11 @@ net.ready.then((size) => {
   if (q) ui.code.value = q.toUpperCase();
   const existing = session();
   if (existing?.name) ui.name.value = existing.name;
-}).catch(() => toast("Impossible de charger le dictionnaire."));
+}).catch((err) => {
+  const lede = document.getElementById("lede");
+  if (lede) lede.textContent = "Impossible de charger le dictionnaire. Rechargez la page.";
+  toast(err?.message || "Impossible de charger le dictionnaire.");
+  ["btn-create", "btn-solo", "btn-join"].forEach((id) => {
+    document.getElementById(id).disabled = false;
+  });
+});

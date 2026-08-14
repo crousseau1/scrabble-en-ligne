@@ -10,12 +10,28 @@ function buildTrie(words) {
   return root;
 }
 
+function parseWords(raw) {
+  return raw.split(/\r?\n/).map((w) => w.trim().toUpperCase()).filter(Boolean);
+}
+
+async function gunzipBuffer(buf) {
+  const stream = new Blob([buf]).stream().pipeThrough(new DecompressionStream("gzip"));
+  return new Response(stream).text();
+}
+
 export async function createDictionary() {
-  const res = await fetch("data/words-fr.txt.gz");
-  if (!res.ok) throw new Error("Dictionnaire introuvable");
-  const stream = res.body.pipeThrough(new DecompressionStream("gzip"));
-  const raw = await new Response(stream).text();
-  const words = raw.split(/\r?\n/).map((w) => w.trim().toUpperCase()).filter(Boolean);
+  const url = new URL("../../data/words-fr.bin", import.meta.url);
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`Dictionnaire introuvable (${res.status})`);
+  const buf = await res.arrayBuffer();
+  let raw;
+  try {
+    raw = await gunzipBuffer(buf);
+  } catch {
+    raw = new TextDecoder().decode(buf);
+  }
+  const words = parseWords(raw);
+  if (words.length < 1000) throw new Error("Dictionnaire incomplet");
   const set = new Set(words);
   const trie = buildTrie(words);
 

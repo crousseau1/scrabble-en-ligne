@@ -22,15 +22,29 @@ function peerName(code) {
 
 function openPeer(id) {
   return new Promise((resolve, reject) => {
-    const peer = id ? new Peer(id) : new Peer();
-    const timer = setTimeout(() => reject(new Error("Connexion au relais trop longue.")), 12000);
-    peer.on("open", () => {
+    const PeerCtor = window.Peer;
+    if (!PeerCtor) {
+      reject(new Error("PeerJS indisponible"));
+      return;
+    }
+    const peer = id ? new PeerCtor(id) : new PeerCtor();
+    let done = false;
+    const finish = (fn, value) => {
+      if (done) return;
+      done = true;
       clearTimeout(timer);
-      resolve(peer);
-    });
+      fn(value);
+    };
+    const timer = setTimeout(() => {
+      if (done) return;
+      try { peer.destroy(); } catch { /* ignore */ }
+      finish(reject, new Error("Connexion au relais trop longue."));
+    }, 5000);
+    peer.on("open", () => finish(resolve, peer));
     peer.on("error", (err) => {
-      clearTimeout(timer);
-      reject(err);
+      if (done) return;
+      try { peer.destroy(); } catch { /* ignore */ }
+      finish(reject, err);
     });
   });
 }
@@ -62,17 +76,21 @@ class RoomNet {
   }
 
   async emit(event, payload = {}) {
-    if (!this.role) {
-      if (event === "createRoom") return this.createRoom(payload);
-      if (event === "joinRoom" || event === "rejoin") return this.joinRoom(payload);
-      return;
+    try {
+      if (!this.role) {
+        if (event === "createRoom") return await this.createRoom(payload);
+        if (event === "joinRoom" || event === "rejoin") return await this.joinRoom(payload);
+        return;
+      }
+      if (this.role === "host") {
+        this.handle(event, payload, this.playerId);
+        return;
+      }
+      if (this.conn?.open) this.conn.send({ event, payload });
+      else this.fire("errorMessage", "Connexion à l'hôte perdue. L'onglet de l'hôte doit rester ouvert.");
+    } catch (err) {
+      this.fire("errorMessage", err?.message || "Erreur inattendue.");
     }
-    if (this.role === "host") {
-      this.handle(event, payload, this.playerId);
-      return;
-    }
-    if (this.conn?.open) this.conn.send({ event, payload });
-    else this.fire("errorMessage", "Connexion à l'hôte perdue. L'onglet de l'hôte doit rester ouvert.");
   }
 
   roomView(playerId) {
@@ -151,27 +169,19 @@ class RoomNet {
     return BOT_NAMES.find((n) => !used.has(n)) || `Robot ${this.room.players.length + 1}`;
   }
 
-  async createRoom({ name }) {
+  async createRoom({ name, solo = false }) {
     await this.ready;
-    let code = makeCode();
-    let peer;
-    for (let i = 0; i < 6; i += 1) {
-      try {
-        peer = await openPeer(peerName(code));
-        break;
-      } catch {
-        code = makeCode();
-      }
-    }
-    if (!peer) {
-      this.fire("errorMessage", "Impossible de créer la salle. Réessayez.");
-      return;
-    }
-    this.peer = peer;
+    this.beginHost(name);
+    this.fire("joined", { playerId: this.playerId, code: this.room.code });
+    this.emitState();
+    if (!solo) this.connectRelay();
+  }
+
+  beginHost(name) {
     this.role = "host";
     this.playerId = makeId();
     this.room = {
-      code,
+      code: makeCode(),
       hostId: this.playerId,
       phase: "lobby",
       players: [{
@@ -186,9 +196,16 @@ class RoomNet {
       turnTimer: null,
       botTimer: null,
     };
-    peer.on("connection", (conn) => this.accept(conn));
-    this.fire("joined", { playerId: this.playerId, code });
-    this.emitState();
+  }
+
+  async connectRelay() {
+    try {
+      const peer = await openPeer(peerName(this.room.code));
+      this.peer = peer;
+      peer.on("connection", (conn) => this.accept(conn));
+    } catch {
+      this.fire("errorMessage", "Relais en ligne indisponible. Vous pouvez jouer contre l'ordi dans cet onglet.");
+    }
   }
 
   accept(conn) {
