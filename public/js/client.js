@@ -72,6 +72,7 @@ function show(screen) {
   ui.home.hidden = screen !== "home";
   ui.lobby.hidden = screen !== "lobby";
   ui.game.hidden = screen !== "game";
+  if (screen !== "game") ui.end.hidden = true;
 }
 
 function toast(message) {

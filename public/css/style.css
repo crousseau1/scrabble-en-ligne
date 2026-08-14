@@ -321,6 +321,11 @@ input {
   padding: 20px;
   z-index: 30;
 }
+.screen[hidden],
+.modal[hidden],
+.toast[hidden] {
+  display: none !important;
+}
 .rules { padding-left: 18px; line-height: 1.5; }
 .blank-grid {
   display: grid;
