@@ -473,7 +473,10 @@ socket.on("state", (next) => {
   }
   renderAll();
 });
-socket.on("errorMessage", toast);
+socket.on("errorMessage", (message) => {
+  toast(message);
+  if (message === "Partie introuvable.") localStorage.removeItem(SESSION_KEY);
+});
 
 const existing = session();
 if (existing?.playerId && existing.code) {
